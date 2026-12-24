@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate all 16 volumes (43 EPUB/KEPUB files) in Adult 1001 Nights."""
+"""Validate all 16 volumes + Coffee Table Art Book (44 EPUB/KEPUB files) in Adult 1001 Nights."""
 import re
 import zipfile
 import xml.etree.ElementTree as ET
@@ -51,28 +51,32 @@ def check_epub(path: Path, is_illustrated: bool = False):
     return size, len(xml_files), img_count, errors
 
 def main():
-    epubs = sorted(ROOT.glob("volumes/*/*.epub"))
-    total_illus = 0
+    epubs = sorted(list(ROOT.glob("volumes/*/*.epub")) + list(ROOT.glob("gallery/*.epub")))
+    vol_illus = 0
+    art_illus = 0
     total_errors = 0
     print(f"Checking {len(epubs)} EPUB/KEPUB files...")
     for p in epubs:
-        is_illus = p.name.endswith("-Illustrated.epub")
+        is_art = p.parent.name == "gallery"
+        is_illus = p.name.endswith("-Illustrated.epub") or is_art
         is_kepub = p.name.endswith(".kepub.epub")
         if is_kepub:
             z = zipfile.ZipFile(p)
             sz = p.stat().st_size
             errs = [] if (z.namelist()[0] == "mimetype" and sz < 95*1024*1024) else ["bad kepub"]
-            print(f"  [KEPUB] {p.relative_to(ROOT)} | {sz/1024/1024:5.2f} MB | {'OK' if not errs else errs}")
             total_errors += len(errs)
         else:
             sz, nxml, nimg, errs = check_epub(p, is_illustrated=is_illus)
-            tag = "ILLUS" if is_illus else "EPUB "
-            extra = f" | {nimg:3d} imgs" if is_illus else ""
-            print(f"  [{tag}] {p.relative_to(ROOT)} | {sz/1024/1024:5.2f} MB | {nxml:3d} xml{extra} | {'OK' if not errs else errs}")
-            total_illus += nimg
+            if is_art:
+                art_illus += nimg
+                print(f"  [ART  ] {p.relative_to(ROOT)} | {sz/1024/1024:5.2f} MB | {nxml:3d} xml | {nimg:3d} imgs | {'OK' if not errs else errs}")
+            elif is_illus:
+                vol_illus += nimg
             total_errors += len(errs)
-    print(f"\nSUMMARY: {len(epubs)} files checked | {total_illus}/920 illustrations verified | {total_errors} errors")
-    if total_errors or total_illus != 920:
+            if errs:
+                print(f"  [ERR  ] {p.relative_to(ROOT)} | {errs}")
+    print(f"\nSUMMARY: {len(epubs)} files checked | {vol_illus}/920 volume plates | {art_illus}/920 art book plates | {total_errors} errors")
+    if total_errors or vol_illus != 920 or art_illus != 920:
         raise SystemExit(1)
 
 if __name__ == "__main__":

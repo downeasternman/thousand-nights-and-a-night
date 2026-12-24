@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Online Reader — The Thousand Nights and a Night</title>
+<style>
+  :root {
+    --bg: #11141e;
+    --surface: #181d2b;
+    --text: #ece4d4;
+    --muted: #9aa3b8;
+    --gold: #dfb864;
+    --border: rgba(214, 178, 98, 0.25);
+    --font-size: 19px;
+    --serif: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  body.theme-sepia {
+    --bg: #f4ecd8;
+    --surface: #ebe0c6;
+    --text: #2c2419;
+    --muted: #6b5c47;
+    --gold: #8c621d;
+    --border: rgba(140, 98, 29, 0.28);
+  }
+  body.theme-light {
+    --bg: #ffffff;
+    --surface: #f5f5f7;
+    --text: #1c1d21;
+    --muted: #5c606d;
+    --gold: #8a6420;
+    --border: rgba(0, 0, 0, 0.14);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+  }
+  .tb-btn, select.book-select {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    font-family: var(--sans);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .tb-btn:hover, select.book-select:hover { border-color: var(--gold); color: var(--gold); }
+  select.book-select {
+    max-width: 340px;
+    background: var(--bg);
+    flex: 1 1 200px;
+  }
+  .spacer { flex: 1; }
+  .theme-group { display: inline-flex; gap: 4px; }
+  .tb-btn.active { background: var(--gold); color: #12100b; border-color: var(--gold); font-weight: 600; }
+
+  .shell {
+    display: flex;
+    flex: 1;
+    position: relative;
+  }
+  aside.toc-drawer {
+    width: 310px;
+    max-width: 85vw;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    height: calc(100vh - 52px);
+    position: sticky;
+    top: 52px;
+    padding: 16px 14px 40px;
+    flex-shrink: 0;
+  }
+  aside.toc-drawer.hidden { display: none; }
+  aside.toc-drawer h2 {
+    font-family: var(--serif);
+    font-size: 15px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin: 0 0 12px;
+    font-weight: normal;
+  }
+  aside.toc-drawer ol { list-style: none; padding-left: 0; margin: 0; }
+  aside.toc-drawer ol ol { padding-left: 14px; margin-top: 3px; border-left: 1px solid var(--border); }
+  aside.toc-drawer li { margin: 4px 0; }
+  aside.toc-drawer a {
+    color: var(--text);
+    text-decoration: none;
+    font-size: 13.5px;
+    display: block;
+    padding: 4px 6px;
+    border-radius: 5px;
+    line-height: 1.35;
+  }
+  aside.toc-drawer a:hover, aside.toc-drawer a.active {
+    background: rgba(214, 178, 98, 0.16);
+    color: var(--gold);
+  }
+
+  main.stage {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 20px 64px;
+  }
+  #status-box {
+    max-width: 520px;
+    width: 100%;
+    margin: 60px auto;
+    text-align: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px 24px;
+  }
+  .prog-track {
+    width: 100%;
+    height: 8px;
+    background: rgba(128,128,128,0.22);
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 14px 0 8px;
+  }
+  .prog-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--gold);
+    transition: width 0.12s linear;
+  }
+  #status-msg { font-size: 14px; color: var(--muted); margin: 0; }
+
+  article#content {
+    max-width: 780px;
+    width: 100%;
+    font-family: var(--serif);
+    font-size: var(--font-size);
+    line-height: 1.65;
+    display: none;
+  }
+  article#content h1, article#content h2, article#content h3 {
+    text-align: center;
+    font-weight: normal;
+    line-height: 1.28;
+    margin: 1.3em 0 0.75em;
+  }
+  article#content h3.night { font-style: italic; color: var(--gold); margin-top: 1.8em; }
+  article#content p { margin: 0.55em 0; text-indent: 1.2em; }
+  article#content p.noindent, article#content h1 + p, article#content h2 + p, article#content h3 + p,
+  article#content p.center, article#content div.title-page p, article#content header p, article#content aside p { text-indent: 0; }
+  article#content p.center, article#content div.center, article#content div.cover-page, article#content div.title-page { text-align: center; }
+  article#content img { max-width: 100%; height: auto; border-radius: 4px; }
+  article#content figure.illustration, article#content figure.plate {
+    margin: 1.8em auto 2.4em;
+    text-align: center;
+  }
+  article#content figure img {
+    max-height: 78vh;
+    width: auto;
+    display: block;
+    margin: 0 auto;
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.35);
+  }
+  article#content figcaption {
+    margin: 0.65em auto 0;
+    max-width: 38em;
+    font-size: 0.88em;
+    font-style: italic;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  article#content .plate-meta, article#content .story-meta, article#content .kicker, article#content .vol-stats {
+    display: block;
+    font-style: normal;
+    font-size: 0.72em;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 0.35em;
+  }
+  article#content .plate-caption { display: block; font-style: italic; color: var(--text); }
+  article#content header.story-head {
+    text-align: center;
+    padding-bottom: 0.9em;
+    margin-bottom: 1.8em;
+    border-bottom: 1px solid var(--border);
+  }
+  article#content section.vol-divider { text-align: center; margin: 2em auto; }
+  article#content ul.vol-tales { list-style: none; padding: 0; }
+  article#content ul.vol-tales li { margin: 0.35em 0; }
+  article#content a { color: var(--gold); }
+  article#content a.noteref { text-decoration: none; font-weight: 600; padding: 0 2px; }
+  article#content section.footnotes {
+    margin-top: 2.5em;
+    padding-top: 1em;
+    border-top: 1px solid var(--border);
+    font-size: 0.86em;
+    color: var(--muted);
+  }
+  article#content .poem { font-size: 0.94em; margin: 1em 1em; }
+  article#content .poem .verse { text-indent: 0; margin: 0.2em 0 0.45em; }
+  article#content .verse-a .half { display: block; }
+  article#content .verse-a .half.second { padding-left: 1.2em; }
+  article#content nav.contents ol { list-style: none; padding-left: 0; }
+  article#content nav.contents ol ol { padding-left: 1.2em; }
+
+  nav.pager {
+    max-width: 780px;
+    width: 100%;
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 34px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+  }
+  .page-info { font-size: 13px; color: var(--muted); }
+
+  /* Footnote Popover */
+  #fn-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 80;
+    padding: 18px;
+  }
+  #fn-modal.open { display: flex; }
+  #fn-card {
+    max-width: 620px;
+    width: 100%;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--gold);
+    border-radius: 12px;
+    padding: 18px 20px;
+    font-family: var(--serif);
+    font-size: 16px;
+    line-height: 1.55;
+    max-height: 60vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  #fn-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+  @media (max-width: 860px) {
+    aside.toc-drawer {
+      position: fixed;
+      left: 0;
+      top: 52px;
+      z-index: 50;
+      box-shadow: 12px 0 36px rgba(0,0,0,0.55);
+    }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="tb-btn" href="index.html">&#8592; Library</a>
+  <button class="tb-btn" id="toc-toggle" title="Toggle Table of Contents">&#9776; Contents</button>
+  <select class="book-select" id="book-select" aria-label="Choose volume"></select>
+  <div class="spacer"></div>
+  <button class="tb-btn" id="font-dec" title="Smaller text">A-</button>
+  <button class="tb-btn" id="font-inc" title="Larger text">A+</button>
+  <div class="theme-group">
+    <button class="tb-btn" data-theme="dark">Dark</button>
+    <button class="tb-btn" data-theme="sepia">Sepia</button>
+    <button class="tb-btn" data-theme="light">Light</button>
+  </div>
+  <a class="tb-btn" id="dl-current" href="#" download>Download</a>
+</header>
+
+<div class="shell">
+  <aside class="toc-drawer hidden" id="toc-drawer">
+    <h2>Contents</h2>
+    <div id="toc-tree"></div>
+  </aside>
+  <main class="stage">
+    <div id="status-box">
+      <h3 id="status-title" style="margin:0;font-family:var(--serif);font-weight:normal;">Loading Book…</h3>
+      <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+      <p id="status-msg">Preparing download…</p>
+    </div>
+    <article id="content"></article>
+    <nav class="pager" id="pager">
+      <button class="tb-btn" id="prev-btn">&#8592; Previous</button>
+      <span class="page-info" id="page-info"></span>
+      <button class="tb-btn" id="next-btn">Next &#8594;</button>
+    </nav>
+  </main>
+</div>
+
+<div id="fn-modal" role="dialog" aria-modal="true">
+  <div id="fn-card">
+    <div id="fn-card-head">
+      <span id="fn-title">Burton’s Note</span>
+      <button class="tb-btn" id="fn-close" style="padding:3px 9px;">Close</button>
+    </div>
+    <div id="fn-body"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"
+  onerror="var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';document.head.appendChild(s);"></script>
+<script>
+const BOOKS = [{"group":"Coffee Table Art Book","label":"The Coffee Table Art Book — 920 Plates (86.2 MB)","path":"gallery/The-Thousand-Nights-and-a-Night-Art-Book.epub"},{"group":"Illustrated Editions (11)","label":"Volume 1 — Illustrated (49 plates, 12.40 MB)","path":"volumes/vol-01/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-1-Illustrated.epub"},{"group":"Illustrated Editions (11)","label":"Volume 2 — Illustrated (62 plates, 15.53 MB)","path":"volumes/vol-02/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-2-Illustrated.epub"},{"group":"Illustrated Editions (11)","label":"Volume 3 — Illustrated (91 plates, 23.05 MB)","path":"volumes/vol-03/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-3-Illustrated.epub"},{"group":"Illustrated Editions (11)","label":"Volume 4 — Illustrated (103 plates, 25.77 MB)","path":"volumes/vol-04/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-4-Illustrated.epub"},{"group":"Illustrated Editions (11)","label":"Volume 5 — Illustrated (133 plates, 33.34 MB)","path":"volumes/vol-05/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-5-Illustrated.epub"},{"group":"Illustrated Editions (11)","label":"Volume 6 — Illustrated (88 plates, 22.29 MB)","path":"volumes/vol-06/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-6-Illustrated.epub"},{"group":"Illustrated Editions (11)","label":"Volume 7 — Illustrated (104 plates, 25.95 MB)","path":"volumes/vol-07/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-7-Illustrated.epub"},{"group":"Illustrated Editions (11)","label":"Volume 8 — Illustrated (94 plates, 23.69 MB)","path":"volumes/vol-08/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-8-Illustrated.epub"},{"group":"Illustrated Editions (11)","label":"Volume 9 — Illustrated (100 plates, 25.00 MB)","path":"volumes/vol-09/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-9-Illustrated.epub"},{"group":"Illustrated Editions (11)","label":"Volume 10 — Illustrated (26 plates, 7.25 MB)","path":"volumes/vol-10/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-10-Illustrated.epub"},{"group":"Illustrated Editions (11)","label":"Supplemental Vol. 3 — Illustrated (70 plates, 17.31 MB)","path":"volumes/supp-03/Supplemental-Nights-to-the-Book-of-the-Thousand-Nights-and-a-Night-Vol-3-Illustrated.epub"},{"group":"Regular Editions (16)","label":"Volume 1 — Regular (1.42 MB)","path":"volumes/vol-01/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-1.epub"},{"group":"Regular Editions (16)","label":"Volume 2 — Regular (1.23 MB)","path":"volumes/vol-02/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-2.epub"},{"group":"Regular Editions (16)","label":"Volume 3 — Regular (1.29 MB)","path":"volumes/vol-03/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-3.epub"},{"group":"Regular Editions (16)","label":"Volume 4 — Regular (1.16 MB)","path":"volumes/vol-04/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-4.epub"},{"group":"Regular Editions (16)","label":"Volume 5 — Regular (1.49 MB)","path":"volumes/vol-05/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-5.epub"},{"group":"Regular Editions (16)","label":"Volume 6 — Regular (1.10 MB)","path":"volumes/vol-06/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-6.epub"},{"group":"Regular Editions (16)","label":"Volume 7 — Regular (1.34 MB)","path":"volumes/vol-07/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-7.epub"},{"group":"Regular Editions (16)","label":"Volume 8 — Regular (0.60 MB)","path":"volumes/vol-08/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-8.epub"},{"group":"Regular Editions (16)","label":"Volume 9 — Regular (1.27 MB)","path":"volumes/vol-09/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-9.epub"},{"group":"Regular Editions (16)","label":"Volume 10 — Regular (2.00 MB)","path":"volumes/vol-10/The-Book-of-the-Thousand-Nights-and-a-Night-Vol-10.epub"},{"group":"Regular Editions (16)","label":"Supplemental Vol. 1 — Regular (0.40 MB)","path":"volumes/supp-01/Supplemental-Nights-to-the-Book-of-the-Thousand-Nights-and-a-Night-Vol-1.epub"},{"group":"Regular Editions (16)","label":"Supplemental Vol. 2 — Regular (0.46 MB)","path":"volumes/supp-02/Supplemental-Nights-to-the-Book-of-the-Thousand-Nights-and-a-Night-Vol-2.epub"},{"group":"Regular Editions (16)","label":"Supplemental Vol. 3 — Regular (0.57 MB)","path":"volumes/supp-03/Supplemental-Nights-to-the-Book-of-the-Thousand-Nights-and-a-Night-Vol-3.epub"},{"group":"Regular Editions (16)","label":"Supplemental Vol. 4 — Regular (0.39 MB)","path":"volumes/supp-04/Supplemental-Nights-to-the-Book-of-the-Thousand-Nights-and-a-Night-Vol-4.epub"},{"group":"Regular Editions (16)","label":"Supplemental Vol. 5 — Regular (0.48 MB)","path":"volumes/supp-05/Supplemental-Nights-to-the-Book-of-the-Thousand-Nights-and-a-Night-Vol-5.epub"},{"group":"Regular Editions (16)","label":"Supplemental Vol. 6 — Regular (0.48 MB)","path":"volumes/supp-06/Supplemental-Nights-to-the-Book-of-the-Thousand-Nights-and-a-Night-Vol-6.epub"}];
+const DEFAULT_BOOK = BOOKS[0].path;
+
+let state = {
+  bookPath: DEFAULT_BOOK,
+  zip: null,
+  opfDir: "",
+  spine: [],
+  spineIndex: 0,
+  blobUrls: [],
+};
+
+// Populate book selector
+(function initSelect() {
+  const sel = document.getElementById("book-select");
+  const groups = {};
+  BOOKS.forEach(b => { (groups[b.group] = groups[b.group] || []).push(b); });
+  Object.keys(groups).forEach(g => {
+    const og = document.createElement("optgroup");
+    og.label = g;
+    groups[g].forEach(b => {
+      const opt = document.createElement("option");
+      opt.value = b.path;
+      opt.textContent = b.label;
+      og.appendChild(opt);
+    });
+    sel.appendChild(og);
+  });
+  sel.addEventListener("change", () => {
+    const url = new URL(location.href);
+    url.searchParams.set("book", sel.value);
+    history.pushState({}, "", url);
+    loadBook(sel.value);
+  });
+})();
+
+// Theme & Font persistence
+function applyTheme(t) {
+  document.body.classList.remove("theme-sepia", "theme-light");
+  if (t === "sepia") document.body.classList.add("theme-sepia");
+  if (t === "light") document.body.classList.add("theme-light");
+  document.querySelectorAll("[data-theme]").forEach(b => b.classList.toggle("active", b.dataset.theme === t));
+  localStorage.setItem("nights-theme", t);
+}
+applyTheme(localStorage.getItem("nights-theme") || "dark");
+document.querySelectorAll("[data-theme]").forEach(b => b.addEventListener("click", () => applyTheme(b.dataset.theme)));
+
+let fontSize = parseInt(localStorage.getItem("nights-font") || "19", 10);
+function applyFont(sz) {
+  fontSize = Math.max(14, Math.min(28, sz));
+  document.documentElement.style.setProperty("--font-size", fontSize + "px");
+  localStorage.setItem("nights-font", String(fontSize));
+}
+applyFont(fontSize);
+document.getElementById("font-dec").addEventListener("click", () => applyFont(fontSize - 2));
+document.getElementById("font-inc").addEventListener("click", () => applyFont(fontSize + 2));
+
+const tocDrawer = document.getElementById("toc-drawer");
+document.getElementById("toc-toggle").addEventListener("click", () => tocDrawer.classList.toggle("hidden"));
+
+// Footnote modal
+const fnModal = document.getElementById("fn-modal");
+document.getElementById("fn-close").addEventListener("click", () => fnModal.classList.remove("open"));
+fnModal.addEventListener("click", e => { if (e.target === fnModal) fnModal.classList.remove("open"); });
+
+function resolvePath(baseDir, rel) {
+  const stack = (baseDir ? baseDir.split("/") : []).filter(Boolean);
+  rel.split("/").forEach(part => {
+    if (!part || part === ".") return;
+    if (part === "..") stack.pop();
+    else stack.push(part);
+  });
+  return stack.join("/");
+}
+
+function clearBlobs() {
+  state.blobUrls.forEach(u => URL.revokeObjectURL(u));
+  state.blobUrls = [];
+}
+
+function setStatus(title, msg, pct) {
+  document.getElementById("status-box").style.display = "block";
+  document.getElementById("content").style.display = "none";
+  document.getElementById("pager").style.display = "none";
+  document.getElementById("status-title").textContent = title;
+  document.getElementById("status-msg").textContent = msg;
+  if (typeof pct === "number") {
+    document.getElementById("prog-fill").style.width = Math.max(2, Math.min(100, pct)) + "%";
+  }
+}
+
+async function fetchWithProgress(url) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error("HTTP " + resp.status + " fetching " + url);
+  const total = parseInt(resp.headers.get("content-length") || "0", 10);
+  if (!resp.body || !total) {
+    setStatus("Downloading Book…", "Fetching EPUB archive…", 45);
+    return await resp.arrayBuffer();
+  }
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.byteLength;
+    const pct = Math.round((loaded / total) * 85);
+    const mbL = (loaded / 1048576).toFixed(1);
+    const mbT = (total / 1048576).toFixed(1);
+    setStatus("Downloading Book…", mbL + " MB / " + mbT + " MB (" + Math.round((loaded / total) * 100) + "%)", pct);
+  }
+  const out = new Uint8Array(loaded);
+  let offset = 0;
+  for (const c of chunks) { out.set(c, offset); offset += c.byteLength; }
+  return out.buffer;
+}
+
+async function waitForJSZip() {
+  for (let i = 0; i < 60; i++) {
+    if (window.JSZip) return window.JSZip;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  throw new Error("JSZip library failed to load.");
+}
+
+async function loadBook(bookPath) {
+  if (!/^(?:volumes|gallery)\/[A-Za-z0-9._\/-]+\.epub$/.test(bookPath)) {
+    bookPath = DEFAULT_BOOK;
+  }
+  state.bookPath = bookPath;
+  document.getElementById("book-select").value = bookPath;
+  document.getElementById("dl-current").href = bookPath;
+  clearBlobs();
+
+  try {
+    setStatus("Loading Book…", "Connecting…", 5);
+    const JSZipLib = await waitForJSZip();
+    const buf = await fetchWithProgress(bookPath);
+    setStatus("Opening EPUB…", "Indexing chapters and table of contents…", 92);
+    const zip = await JSZipLib.loadAsync(buf);
+    state.zip = zip;
+
+    const parser = new DOMParser();
+    const containerXml = await zip.file("META-INF/container.xml").async("string");
+    const containerDoc = parser.parseFromString(containerXml, "application/xml");
+    const opfPath = containerDoc.querySelector("rootfile").getAttribute("full-path");
+    state.opfDir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/")) : "";
+
+    const opfXml = await zip.file(opfPath).async("string");
+    const opfDoc = parser.parseFromString(opfXml, "application/xml");
+    const titleEl = opfDoc.getElementsByTagNameNS("http://purl.org/dc/elements/1.1/", "title")[0];
+    if (titleEl && titleEl.textContent) document.title = titleEl.textContent + " — Online Reader";
+
+    const manifest = {};
+    let navPath = null;
+    opfDoc.querySelectorAll("manifest > item").forEach(it => {
+      const id = it.getAttribute("id");
+      const href = it.getAttribute("href");
+      const props = it.getAttribute("properties") || "";
+      manifest[id] = resolvePath(state.opfDir, href);
+      if (props.split(/\s+/).includes("nav")) navPath = manifest[id];
+    });
+
+    state.spine = [];
+    opfDoc.querySelectorAll("spine > itemref").forEach(ir => {
+      const full = manifest[ir.getAttribute("idref")];
+      if (full) state.spine.push(full);
+    });
+
+    // Build TOC from nav.xhtml
+    const tocTree = document.getElementById("toc-tree");
+    tocTree.innerHTML = "";
+    if (navPath && zip.file(navPath)) {
+      const navStr = await zip.file(navPath).async("string");
+      const navDoc = parser.parseFromString(navStr, "application/xhtml+xml");
+      const navDir = navPath.includes("/") ? navPath.slice(0, navPath.lastIndexOf("/")) : "";
+      const tocNav = navDoc.querySelector("nav");
+      const ol = tocNav ? tocNav.querySelector("ol") : null;
+      if (ol) {
+        const cloned = document.importNode(ol, true);
+        cloned.querySelectorAll("a[href]").forEach(a => {
+          const rawHref = a.getAttribute("href");
+          const [filePart, hashPart] = rawHref.split("#");
+          const fullTarget = resolvePath(navDir, filePart);
+          a.setAttribute("href", "#");
+          a.dataset.target = fullTarget;
+          a.dataset.hash = hashPart || "";
+          a.addEventListener("click", e => {
+            e.preventDefault();
+            const idx = state.spine.indexOf(fullTarget);
+            if (idx >= 0) renderChapter(idx, hashPart || null);
+            if (window.innerWidth <= 860) tocDrawer.classList.add("hidden");
+          });
+        });
+        tocTree.appendChild(cloned);
+      }
+    }
+
+    // Restore saved chapter index (default to 0 or 1 if cover)
+    const saved = parseInt(localStorage.getItem("nights-pos:" + bookPath) || "0", 10);
+    const startIdx = (saved >= 0 && saved < state.spine.length) ? saved : 0;
+    if (window.innerWidth > 960) tocDrawer.classList.remove("hidden");
+    await renderChapter(startIdx, null);
+  } catch (err) {
+    console.error(err);
+    setStatus("Could not load EPUB", String(err.message || err), 100);
+  }
+}
+
+async function renderChapter(idx, hash) {
+  if (!state.zip || idx < 0 || idx >= state.spine.length) return;
+  state.spineIndex = idx;
+  localStorage.setItem("nights-pos:" + state.bookPath, String(idx));
+  clearBlobs();
+
+  const filePath = state.spine[idx];
+  const fileDir = filePath.includes("/") ? filePath.slice(0, filePath.lastIndexOf("/")) : "";
+  const raw = await state.zip.file(filePath).async("string");
+  const parser = new DOMParser();
+  let doc = parser.parseFromString(raw, "application/xhtml+xml");
+  if (doc.querySelector("parsererror")) {
+    doc = parser.parseFromString(raw, "text/html");
+  }
+
+  const contentEl = document.getElementById("content");
+  contentEl.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  Array.from(doc.body.childNodes).forEach(n => frag.appendChild(document.importNode(n, true)));
+  contentEl.appendChild(frag);
+
+  // Resolve embedded images to Blob URLs
+  const imgs = Array.from(contentEl.querySelectorAll("img[src]"));
+  await Promise.all(imgs.map(async img => {
+    const src = img.getAttribute("src");
+    const target = resolvePath(fileDir, src);
+    const entry = state.zip.file(target);
+    if (entry) {
+      const blob = await entry.async("blob");
+      const url = URL.createObjectURL(blob);
+      state.blobUrls.push(url);
+      img.src = url;
+    }
+  }));
+
+  // Wire internal links & footnote popups
+  contentEl.querySelectorAll("a[href]").forEach(a => {
+    const href = a.getAttribute("href");
+    if (!href || href.startsWith("http://") || href.startsWith("https://")) return;
+    a.addEventListener("click", e => {
+      e.preventDefault();
+      if (href.startsWith("#")) {
+        const targetId = href.slice(1);
+        const el = contentEl.querySelector("#" + CSS.escape(targetId));
+        if (el && (a.classList.contains("noteref") || el.classList.contains("footnote"))) {
+          document.getElementById("fn-title").textContent = "Burton’s Note";
+          document.getElementById("fn-body").innerHTML = el.innerHTML;
+          document.getElementById("fn-body").querySelectorAll(".fn-backref").forEach(x => x.remove());
+          fnModal.classList.add("open");
+        } else if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        return;
+      }
+      const [filePart, hashPart] = href.split("#");
+      const fullTarget = resolvePath(fileDir, filePart);
+      const nextIdx = state.spine.indexOf(fullTarget);
+      if (nextIdx >= 0) renderChapter(nextIdx, hashPart || null);
+    });
+  });
+
+  // Update UI visibility & pager
+  document.getElementById("status-box").style.display = "none";
+  contentEl.style.display = "block";
+  const pager = document.getElementById("pager");
+  pager.style.display = "flex";
+  document.getElementById("prev-btn").disabled = (idx === 0);
+  document.getElementById("next-btn").disabled = (idx === state.spine.length - 1);
+  document.getElementById("page-info").textContent = "Section " + (idx + 1) + " of " + state.spine.length;
+
+  // Highlight active TOC item
+  document.querySelectorAll("#toc-tree a").forEach(a => {
+    a.classList.toggle("active", a.dataset.target === filePath && (!hash || a.dataset.hash === hash));
+  });
+
+  if (hash) {
+    const anchor = contentEl.querySelector("#" + CSS.escape(hash));
+    if (anchor) anchor.scrollIntoView({ behavior: "auto", block: "start" });
+    else window.scrollTo(0, 0);
+  } else {
+    window.scrollTo(0, 0);
+  }
+}
+
+document.getElementById("prev-btn").addEventListener("click", () => renderChapter(state.spineIndex - 1, null));
+document.getElementById("next-btn").addEventListener("click", () => renderChapter(state.spineIndex + 1, null));
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowLeft") renderChapter(state.spineIndex - 1, null);
+  if (e.key === "ArrowRight") renderChapter(state.spineIndex + 1, null);
+  if (e.key === "Escape") fnModal.classList.remove("open");
+});
+
+window.addEventListener("popstate", () => {
+  const b = new URLSearchParams(location.search).get("book") || DEFAULT_BOOK;
+  loadBook(b);
+});
+
+const initialBook = new URLSearchParams(location.search).get("book") || DEFAULT_BOOK;
+loadBook(initialBook);
+</script>
+</body>
+</html>
